@@ -1,6 +1,7 @@
 # BeamVault (Open Source)
 
 BeamVault is an open-source, cross-network room-based file and text sharing web application (MIT Licensed). A single **Sender** creates a passcode-protected room with a timed join window, and multiple **Receivers** on any network can join using that passcode to receive text, documents, photos, videos, and large archives up to **1 TB (1,024 GB)** per session.
+**Live Demo:** [https://beamvault.onrender.com](https://beamvault.onrender.com)
 
 ## Core Capabilities
 
