@@ -126,7 +126,9 @@ function createBeamVaultServer() {
         }
         return sendJson(res, 200, { service: 'BeamVault Signaling Server', status: 'ok' });
       }
-
+      if (method === 'GET' && pathname === '/robots.txt') { const proto = req.headers['x-forwarded-proto'] || 'https'; const host = req.headers.host || 'beamvault.onrender.com'; res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(`User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${proto}://${host}/sitemap.xml\n`); return; }
+      if (method === 'GET' && pathname === '/sitemap.xml') { const proto = req.headers['x-forwarded-proto'] || 'https'; const host = req.headers.host || 'beamvault.onrender.com'; const ns = 'http:' + '//www.sitemaps.org/schemas/sitemap/0.9'; res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' }); res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="${ns}">\n  <url>\n    <loc>${proto}://${host}/</loc>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n`); return; }
+      
       // Health check
       if (method === 'GET' && pathname === '/api/health') {
         return sendJson(res, 200, { status: 'ok', activeRooms: rooms.size, maxSessionBytes: ONE_TB_BYTES });
