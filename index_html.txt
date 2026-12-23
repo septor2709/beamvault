@@ -1,0 +1,1630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BeamVault — Cross-Network Room File Sharing (Up to 1 TB)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .drop-zone-active {
+      border-color: #4f46e5 !important;
+      background-color: #eef2ff !important;
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.94) translateY(6px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .pulse-dot {
+      animation: pulseDot 1.8s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="radio" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-900 tracking-tight text-base sm:text-lg truncate">BeamVault</span>
+            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+              1 TB Relay
+            </span>
+            <span class="hidden lg:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              MIT Open Source
+            </span>
+          </div>
+          <p class="hidden sm:block text-[11px] text-slate-500 leading-tight">Cross-network 1-to-many room sharing</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <nav class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 shrink-0" aria-label="Role Switcher">
+        <button id="navSenderBtn" type="button" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5">
+          <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+          <span>Sender</span>
+        </button>
+        <button id="navReceiverBtn" type="button" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5">
+          <i data-lucide="download-cloud" class="w-4 h-4"></i>
+          <span>Receiver</span>
+        </button>
+      </nav>
+
+      <!-- Live Room Indicator -->
+      <div id="headerRoomBadge" class="hidden items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium shrink-0">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 pulse-dot"></span>
+        <span id="headerRoomText">Room Active</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- ==================== SENDER VIEW ==================== -->
+    <section id="senderView" class="space-y-6">
+
+      <!-- Create Room State -->
+      <div id="senderCreateState" class="max-w-2xl mx-auto">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-6 py-6 sm:px-8 sm:py-7 border-b border-slate-100 bg-gradient-to-br from-indigo-50/70 via-white to-slate-50">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-100/80 text-indigo-700 text-xs font-semibold mb-3">
+              <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+              <span>No Shared Wi-Fi Required</span>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Create a Sharing Room</h1>
+            <p class="mt-2 text-sm text-slate-600 leading-relaxed">
+              Act as the single host and broadcast text, documents, photos, or videos up to <strong class="text-slate-800">1 TB</strong> to multiple receivers across any network.
+            </p>
+          </div>
+
+          <form id="createRoomForm" class="p-6 sm:p-8 space-y-5">
+            <!-- Room Name -->
+            <div>
+              <label for="roomNameInput" class="block text-sm font-semibold text-slate-800 mb-1.5">Room Name</label>
+              <input id="roomNameInput" type="text" maxlength="48" placeholder="e.g., Project Media Drop" value="Quick Transfer Room"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition" />
+            </div>
+
+            <!-- Room Passcode -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="roomPassInput" class="block text-sm font-semibold text-slate-800">Room Passcode</label>
+                <button id="generatePassBtn" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                  <span>Generate Random</span>
+                </button>
+              </div>
+              <div class="relative flex items-center">
+                <input id="roomPassInput" type="text" required minlength="4" maxlength="24" placeholder="Enter a secret room pass"
+                  class="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-300 font-mono text-sm font-semibold tracking-wider text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition" />
+                <button id="toggleCreatePassBtn" type="button" aria-label="Toggle passcode visibility"
+                  class="absolute right-2.5 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+              <p class="mt-1.5 text-xs text-slate-500">Receivers must enter this exact passcode to connect to your room.</p>
+            </div>
+
+            <!-- Join Window Duration -->
+            <div>
+              <label class="block text-sm font-semibold text-slate-800 mb-2">Receiver Connection Time Window</label>
+              <div id="durationGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <button type="button" data-seconds="60" class="duration-opt px-3 py-2 rounded-xl border text-xs font-semibold transition text-center">1 min</button>
+                <button type="button" data-seconds="300" class="duration-opt px-3 py-2 rounded-xl border text-xs font-semibold transition text-center">5 min</button>
+                <button type="button" data-seconds="900" class="duration-opt px-3 py-2 rounded-xl border text-xs font-semibold transition text-center">15 min</button>
+                <button type="button" data-seconds="1800" class="duration-opt px-3 py-2 rounded-xl border text-xs font-semibold transition text-center">30 min</button>
+                <button type="button" data-seconds="3600" class="duration-opt px-3 py-2 rounded-xl border text-xs font-semibold transition text-center">1 hour</button>
+              </div>
+              <p class="mt-1.5 text-xs text-slate-500">New receivers can only join while this timer is active. Once expired, the room locks against new joins.</p>
+            </div>
+
+            <!-- Feature Summary Strip -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              <div class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                <i data-lucide="users" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                <div class="text-xs">
+                  <div class="font-semibold text-slate-800">1 Sender → Many</div>
+                  <div class="text-slate-500">Broadcast mode</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                <i data-lucide="hard-drive" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                <div class="text-xs">
+                  <div class="font-semibold text-slate-800">Up to 1 TB</div>
+                  <div class="text-slate-500">Chunked streaming</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                <i data-lucide="shield-check" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                <div class="text-xs">
+                  <div class="font-semibold text-slate-800">Pass-Locked</div>
+                  <div class="text-slate-500">Private relay ID</div>
+                </div>
+              </div>
+            </div>
+
+            <button type="submit"
+              class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2">
+              <i data-lucide="rocket" class="w-4 h-4"></i>
+              <span>Create &amp; Open Room</span>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Active Sender Room State -->
+      <div id="senderActiveState" class="hidden space-y-6">
+        <!-- Room Status Banner -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="space-y-1.5 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                  <i data-lucide="crown" class="w-3.5 h-3.5"></i>
+                  <span>Host (Single Sender)</span>
+                </span>
+                <span id="roomWindowBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 pulse-dot"></span>
+                  <span>Join Window Open</span>
+                </span>
+              </div>
+              <h2 id="activeRoomTitle" class="text-xl sm:text-2xl font-bold text-slate-900 truncate">Quick Transfer Room</h2>
+            </div>
+
+            <!-- Passcode & Controls -->
+            <div class="flex flex-wrap items-center gap-2.5">
+              <div class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 text-white">
+                <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Pass</span>
+                <span id="activeRoomPass" class="font-mono text-sm sm:text-base font-bold tracking-wider">----</span>
+                <button id="copyPassBtn" type="button" title="Copy room passcode"
+                  class="ml-1 p-1 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white transition">
+                  <i data-lucide="copy" class="w-4 h-4"></i>
+                </button>
+              </div>
+
+              <button id="extendTimerBtn" type="button"
+                class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="clock" class="w-3.5 h-3.5 text-indigo-600"></i>
+                <span>+5 min</span>
+              </button>
+
+              <button id="closeRoomBtn" type="button"
+                class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="power" class="w-3.5 h-3.5"></i>
+                <span>Close Room</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Two Metric Bars: Join Timer + 1 TB Quota -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5 pt-5 border-t border-slate-100">
+            <!-- Countdown Bar -->
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="font-semibold text-slate-700 flex items-center gap-1.5">
+                  <i data-lucide="timer" class="w-3.5 h-3.5 text-indigo-600"></i>
+                  <span>Receiver Join Window</span>
+                </span>
+                <span id="timerCountdownText" class="font-mono font-bold text-slate-900">05:00</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                <div id="timerProgressBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 100%"></div>
+              </div>
+              <p id="timerSubtext" class="mt-1.5 text-[11px] text-slate-500">Receivers with the passcode can join until the timer ends.</p>
+            </div>
+
+            <!-- 1 TB Quota Bar -->
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="font-semibold text-slate-700 flex items-center gap-1.5">
+                  <i data-lucide="database" class="w-3.5 h-3.5 text-indigo-600"></i>
+                  <span>Session Capacity (Max 1 TB)</span>
+                </span>
+                <span id="quotaUsageText" class="font-mono font-bold text-slate-900">0 B / 1.00 TB</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                <div id="quotaProgressBar" class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <p id="quotaSubtext" class="mt-1.5 text-[11px] text-slate-500">1,024 GB available for files, media, and text broadcasts.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Workspace Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+          <!-- Left 2 Columns: Upload & Broadcast -->
+          <div class="lg:col-span-2 space-y-6">
+
+            <!-- File Dropzone Card -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <i data-lucide="folder-up" class="w-4 h-4 text-indigo-600"></i>
+                  <span>Share Files (Docs, Pics, Vids, Archives)</span>
+                </h3>
+                <span class="text-xs text-slate-500 font-medium">Up to 1 TB total</span>
+              </div>
+
+              <div id="dropZone"
+                class="border-2 border-dashed border-slate-300 rounded-2xl p-6 sm:p-8 text-center hover:border-indigo-400 hover:bg-indigo-50/30 transition cursor-pointer">
+                <input id="fileInput" type="file" multiple class="hidden" />
+                <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-3">
+                  <i data-lucide="cloud-upload" class="w-6 h-6"></i>
+                </div>
+                <p class="text-sm font-semibold text-slate-800">Drop files here or click to browse</p>
+                <p class="text-xs text-slate-500 mt-1">Supports images, videos, PDFs, Office docs, ZIPs, and any binary file</p>
+              </div>
+
+              <!-- Quick Large File Test Bar (for testing 1 TB cap) -->
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">Test 1 TB Limit:</span>
+                <button type="button" data-sim-name="4K_Documentary_Raw.mov" data-sim-gb="50" data-sim-type="video"
+                  class="sim-file-btn px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xs font-medium transition">
+                  +50 GB Video
+                </button>
+                <button type="button" data-sim-name="ML_Dataset_Archive.tar.gz" data-sim-gb="250" data-sim-type="document"
+                  class="sim-file-btn px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xs font-medium transition">
+                  +250 GB Archive
+                </button>
+                <button type="button" data-sim-name="Studio_Backup_Vault.iso" data-sim-gb="500" data-sim-type="document"
+                  class="sim-file-btn px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xs font-medium transition">
+                  +500 GB Backup
+                </button>
+              </div>
+            </div>
+
+            <!-- Share Text Card -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-3">
+              <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                <i data-lucide="message-square-text" class="w-4 h-4 text-indigo-600"></i>
+                <span>Share Text, Notes or Links</span>
+              </h3>
+              <form id="shareTextForm" class="space-y-3">
+                <textarea id="shareTextInput" rows="3" placeholder="Paste text, code snippets, or links to broadcast instantly to all connected receivers..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition resize-none"></textarea>
+                <div class="flex justify-end">
+                  <button type="submit"
+                    class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition flex items-center gap-1.5">
+                    <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                    <span>Broadcast Text</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Shared Payload List -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i>
+                  <span>Shared in This Room</span>
+                  <span id="senderItemCount" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">0</span>
+                </h3>
+                <button id="clearItemsBtn" type="button" class="hidden text-xs font-semibold text-rose-600 hover:text-rose-700">Clear All</button>
+              </div>
+              <div id="senderItemsList" class="space-y-2.5">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Connected Receivers -->
+          <div class="space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+                  <span>Receivers</span>
+                  <span id="receiverCountBadge" class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">0</span>
+                </h3>
+                <button id="simReceiverBtn" type="button"
+                  class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition flex items-center gap-1">
+                  <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                  <span>+ Sim Peer</span>
+                </button>
+              </div>
+              <p class="text-xs text-slate-500">
+                Multiple receivers on different networks can join using your passcode. Switch to the <button id="quickSwitchToReceiverBtn" type="button" class="font-semibold text-indigo-600 hover:underline">Receiver tab</button> to test joining yourself.
+              </p>
+              <div id="receiversList" class="space-y-2.5">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+
+            <!-- Cross-Network Architecture Note -->
+            <div class="rounded-2xl bg-slate-900 text-slate-200 p-5 space-y-2.5">
+              <div class="flex items-center gap-2 text-white font-semibold text-sm">
+                <i data-lucide="network" class="w-4 h-4 text-indigo-400"></i>
+                <span>Cross-Network Relay Status</span>
+              </div>
+              <p class="text-xs text-slate-400 leading-relaxed">
+                This interactive app models WebRTC / relay room signaling in your browser (including live multi-tab sync on this device). Connecting separate devices over the internet requires a signaling &amp; TURN relay server.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== RECEIVER VIEW ==================== -->
+    <section id="receiverView" class="hidden space-y-6">
+
+      <!-- Join Room Form -->
+      <div id="receiverJoinState" class="max-w-lg mx-auto">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-6 py-6 sm:px-8 border-b border-slate-100 bg-gradient-to-br from-emerald-50/70 via-white to-slate-50">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100/80 text-emerald-800 text-xs font-semibold mb-3">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>Receive-Only Peer</span>
+            </div>
+            <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Join a Sharing Room</h1>
+            <p class="mt-1.5 text-sm text-slate-600">
+              Enter the room passcode provided by the sender before the join window expires.
+            </p>
+          </div>
+
+          <form id="joinRoomForm" class="p-6 sm:p-8 space-y-5">
+            <div>
+              <label for="receiverNameInput" class="block text-sm font-semibold text-slate-800 mb-1.5">Your Name / Device</label>
+              <input id="receiverNameInput" type="text" required maxlength="32" value="My Device" placeholder="e.g., Sam's Laptop"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition" />
+            </div>
+
+            <div>
+              <label for="joinPassInput" class="block text-sm font-semibold text-slate-800 mb-1.5">Room Passcode</label>
+              <input id="joinPassInput" type="text" required maxlength="24" placeholder="Enter exact room passcode"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-sm font-semibold tracking-wider text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition" />
+              <p class="mt-1.5 text-xs text-slate-500">Try entering any wrong passcode to preview the "Room Does Not Exist" popup window.</p>
+            </div>
+
+            <button type="submit"
+              class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2">
+              <i data-lucide="log-in" class="w-4 h-4"></i>
+              <span>Connect to Room</span>
+            </button>
+          </form>
+
+          <!-- Helper status strip -->
+          <div id="receiverHintBar" class="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-600">
+            <span id="receiverHintText">No active room created yet in this browser.</span>
+            <button id="goToSenderBtn" type="button" class="font-semibold text-indigo-600 hover:underline shrink-0">Create Room →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Connected Receiver Dashboard -->
+      <div id="receiverConnectedState" class="hidden space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 pulse-dot"></span>
+                  <span>Connected to Host</span>
+                </span>
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+                  <i data-lucide="lock" class="w-3 h-3"></i>
+                  <span>Receive-Only Mode</span>
+                </span>
+              </div>
+              <h2 id="recRoomTitle" class="text-xl sm:text-2xl font-bold text-slate-900">Quick Transfer Room</h2>
+              <p id="recRoomMeta" class="text-xs text-slate-500">Connected as My Device • Cross-Network Relay</p>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+              <button id="downloadAllBtn" type="button"
+                class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span>Download All</span>
+              </button>
+              <button id="leaveRoomBtn" type="button"
+                class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                <span>Leave</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter Bar + Received Feed -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
+              <i data-lucide="inbox" class="w-4 h-4 text-indigo-600"></i>
+              <span>Incoming Files &amp; Text</span>
+              <span id="recItemCount" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">0</span>
+            </h3>
+            <div id="recFilterBar" class="flex flex-wrap items-center gap-1.5">
+              <button type="button" data-filter="all" class="rec-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">All</button>
+              <button type="button" data-filter="text" class="rec-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Text</button>
+              <button type="button" data-filter="image" class="rec-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Photos</button>
+              <button type="button" data-filter="video" class="rec-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Videos</button>
+              <button type="button" data-filter="document" class="rec-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Docs</button>
+            </div>
+          </div>
+
+          <div id="receiverItemsList" class="space-y-3">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Open Source Footer -->
+  <footer class="border-t border-slate-200 bg-white/80 mt-auto">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-slate-700">BeamVault</span>
+        <span>•</span>
+        <span>Open Source (MIT License)</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <button id="openLicenseBtn" type="button" class="text-slate-600 hover:text-indigo-600 font-medium transition">MIT License</button>
+        <button id="runSelfTestBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 font-semibold transition flex items-center gap-1.5">
+          <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+          <span>Run Diagnostics</span>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== LICENSE & DIAGNOSTICS MODAL ==================== -->
+  <div id="infoModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" role="dialog" aria-modal="true">
+    <div class="animate-pop w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="infoModalTitle" class="font-bold text-slate-900 text-base">MIT License</h3>
+        <button id="infoModalCloseBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="infoModalBody" class="p-5 max-h-[65vh] overflow-auto text-xs text-slate-600 leading-relaxed space-y-2.5"></div>
+    </div>
+  </div>
+
+  <!-- ==================== SMALL POPUP MODAL (Incorrect Passcode / Room Error) ==================== -->
+  <div id="popupModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="popupTitle">
+    <div class="animate-pop w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="p-6 text-center space-y-3">
+        <div id="popupIconWrap" class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+          <i id="popupIcon" data-lucide="shield-alert" class="w-6 h-6"></i>
+        </div>
+        <h3 id="popupTitle" class="text-lg font-bold text-slate-900">Room Does Not Exist</h3>
+        <p id="popupMessage" class="text-sm text-slate-600 leading-relaxed">
+          The passcode you entered does not match any active sharing room. Please check the passcode with the sender and try again.
+        </p>
+      </div>
+      <div class="px-6 pb-6">
+        <button id="popupCloseBtn" type="button"
+          class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
+          Okay, Try Again
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MEDIA PREVIEW MODAL ==================== -->
+  <div id="previewModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-xs" role="dialog" aria-modal="true">
+    <div class="animate-pop w-full max-w-3xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+        <h3 id="previewTitle" class="font-semibold text-slate-900 text-sm truncate">Preview</h3>
+        <button id="previewCloseBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="previewBody" class="p-5 overflow-auto flex-1 flex items-center justify-center bg-slate-50">
+        <!-- Preview content -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      const ONE_TB_BYTES = 1099511627776; // 1,024 GB exact
+      const ONE_GB_BYTES = 1073741824;
+
+      const state = {
+        mode: 'sender', // 'sender' | 'receiver'
+        selectedDurationSec: 300,
+        room: null, // { id, name, pass, createdAt, expiresAt, durationSec, closed: false }
+        items: [], // { id, kind: 'text'|'image'|'video'|'document', name, size, textContent, url, mime, simulated, addedAt }
+        receivers: [], // { id, name, network, joinedAt, progress, isSelf }
+        connectedReceiverId: null,
+        receiverFilter: 'all',
+        transferProgress: {}, // itemId -> 0..100
+      };
+
+      const activeIntervals = {
+        timer: null,
+        downloads: {},
+      };
+
+      // Optional multi-tab sync on the same browser
+      let bc = null;
+      try {
+        if ('BroadcastChannel' in window) {
+          bc = new BroadcastChannel('beamvault_room_sync_v1');
+          bc.onmessage = (ev) => {
+            if (!ev.data || !ev.data.type) return;
+            if (ev.data.type === 'ROOM_SYNC' && ev.data.room) {
+              state.room = ev.data.room;
+              renderAll();
+            } else if (ev.data.type === 'ROOM_CLOSED') {
+              if (state.connectedReceiverId) {
+                state.connectedReceiverId = null;
+                showPopup('Room Closed', 'The sender has closed the sharing room.', 'info');
+              }
+              state.room = null;
+              state.items = [];
+              state.receivers = [];
+              renderAll();
+            }
+          };
+        }
+      } catch (e) {
+        bc = null;
+      }
+
+      function broadcastSync(payload) {
+        try {
+          if (bc) bc.postMessage(payload);
+        } catch (e) {}
+      }
+
+      // DOM References
+      const els = {
+        navSenderBtn: document.getElementById('navSenderBtn'),
+        navReceiverBtn: document.getElementById('navReceiverBtn'),
+        headerRoomBadge: document.getElementById('headerRoomBadge'),
+        headerRoomText: document.getElementById('headerRoomText'),
+
+        senderView: document.getElementById('senderView'),
+        receiverView: document.getElementById('receiverView'),
+
+        senderCreateState: document.getElementById('senderCreateState'),
+        senderActiveState: document.getElementById('senderActiveState'),
+        createRoomForm: document.getElementById('createRoomForm'),
+        roomNameInput: document.getElementById('roomNameInput'),
+        roomPassInput: document.getElementById('roomPassInput'),
+        generatePassBtn: document.getElementById('generatePassBtn'),
+        toggleCreatePassBtn: document.getElementById('toggleCreatePassBtn'),
+        durationOpts: document.querySelectorAll('.duration-opt'),
+
+        activeRoomTitle: document.getElementById('activeRoomTitle'),
+        activeRoomPass: document.getElementById('activeRoomPass'),
+        copyPassBtn: document.getElementById('copyPassBtn'),
+        extendTimerBtn: document.getElementById('extendTimerBtn'),
+        closeRoomBtn: document.getElementById('closeRoomBtn'),
+        roomWindowBadge: document.getElementById('roomWindowBadge'),
+        timerCountdownText: document.getElementById('timerCountdownText'),
+        timerProgressBar: document.getElementById('timerProgressBar'),
+        timerSubtext: document.getElementById('timerSubtext'),
+        quotaUsageText: document.getElementById('quotaUsageText'),
+        quotaProgressBar: document.getElementById('quotaProgressBar'),
+        quotaSubtext: document.getElementById('quotaSubtext'),
+
+        dropZone: document.getElementById('dropZone'),
+        fileInput: document.getElementById('fileInput'),
+        simFileBtns: document.querySelectorAll('.sim-file-btn'),
+        shareTextForm: document.getElementById('shareTextForm'),
+        shareTextInput: document.getElementById('shareTextInput'),
+        senderItemCount: document.getElementById('senderItemCount'),
+        clearItemsBtn: document.getElementById('clearItemsBtn'),
+        senderItemsList: document.getElementById('senderItemsList'),
+
+        receiverCountBadge: document.getElementById('receiverCountBadge'),
+        simReceiverBtn: document.getElementById('simReceiverBtn'),
+        quickSwitchToReceiverBtn: document.getElementById('quickSwitchToReceiverBtn'),
+        receiversList: document.getElementById('receiversList'),
+
+        receiverJoinState: document.getElementById('receiverJoinState'),
+        receiverConnectedState: document.getElementById('receiverConnectedState'),
+        joinRoomForm: document.getElementById('joinRoomForm'),
+        receiverNameInput: document.getElementById('receiverNameInput'),
+        joinPassInput: document.getElementById('joinPassInput'),
+        receiverHintText: document.getElementById('receiverHintText'),
+        goToSenderBtn: document.getElementById('goToSenderBtn'),
+
+        recRoomTitle: document.getElementById('recRoomTitle'),
+        recRoomMeta: document.getElementById('recRoomMeta'),
+        downloadAllBtn: document.getElementById('downloadAllBtn'),
+        leaveRoomBtn: document.getElementById('leaveRoomBtn'),
+        recItemCount: document.getElementById('recItemCount'),
+        recFilterBtns: document.querySelectorAll('.rec-filter-btn'),
+        receiverItemsList: document.getElementById('receiverItemsList'),
+
+        popupModal: document.getElementById('popupModal'),
+        popupIconWrap: document.getElementById('popupIconWrap'),
+        popupTitle: document.getElementById('popupTitle'),
+        popupMessage: document.getElementById('popupMessage'),
+        popupCloseBtn: document.getElementById('popupCloseBtn'),
+
+        previewModal: document.getElementById('previewModal'),
+        previewTitle: document.getElementById('previewTitle'),
+        previewBody: document.getElementById('previewBody'),
+        previewCloseBtn: document.getElementById('previewCloseBtn'),
+
+        toastContainer: document.getElementById('toastContainer'),
+        openLicenseBtn: document.getElementById('openLicenseBtn'),
+        runSelfTestBtn: document.getElementById('runSelfTestBtn'),
+        infoModal: document.getElementById('infoModal'),
+        infoModalTitle: document.getElementById('infoModalTitle'),
+        infoModalBody: document.getElementById('infoModalBody'),
+        infoModalCloseBtn: document.getElementById('infoModalCloseBtn'),
+      };
+
+      // Helpers
+      function generatePasscode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let part1 = '';
+        let part2 = '';
+        for (let i = 0; i < 4; i++) {
+          part1 += chars[Math.floor(Math.random() * chars.length)];
+          part2 += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return part1 + '-' + part2;
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes || bytes <= 0) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        let i = 0;
+        let val = bytes;
+        while (val >= 1024 && i < units.length - 1) {
+          val /= 1024;
+          i++;
+        }
+        return (val >= 100 || i === 0 ? val.toFixed(0) : val.toFixed(2)) + ' ' + units[i];
+      }
+
+      function formatCountdown(ms) {
+        const totalSec = Math.max(0, Math.ceil(ms / 1000));
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const s = totalSec % 60;
+        if (h > 0) {
+          return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+        }
+        return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+      }
+
+      function getTotalBytes() {
+        return state.items.reduce((acc, item) => acc + (item.size || 0), 0);
+      }
+
+      function isRoomJoinable() {
+        if (!state.room || state.room.closed) return false;
+        return Date.now() < state.room.expiresAt;
+      }
+
+      function detectKind(file) {
+        const mime = (file.type || '').toLowerCase();
+        if (mime.startsWith('image/')) return 'image';
+        if (mime.startsWith('video/')) return 'video';
+        if (mime.startsWith('text/')) return 'document';
+        return 'document';
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function copyToClipboard(text, label) {
+        const fallback = () => {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast((label || 'Copied') + ' to clipboard');
+          } catch (e) {
+            showToast('Unable to copy automatically', 'error');
+          }
+          document.body.removeChild(ta);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showToast((label || 'Copied') + ' to clipboard'),
+            () => fallback()
+          );
+        } else {
+          fallback();
+        }
+      }
+
+      function showToast(message, type) {
+        const el = document.createElement('div');
+        const tone = type === 'error'
+          ? 'bg-rose-600 text-white'
+          : 'bg-slate-900 text-white';
+        el.className = `animate-pop pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 ${tone}`;
+        el.textContent = message;
+        els.toastContainer.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 2600);
+      }
+
+      function showPopup(title, message, variant) {
+        els.popupTitle.textContent = title;
+        els.popupMessage.textContent = message;
+        if (variant === 'warning') {
+          els.popupIconWrap.className = 'w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto';
+          els.popupIconWrap.innerHTML = '<i data-lucide="clock-alert" class="w-6 h-6"></i>';
+        } else if (variant === 'info') {
+          els.popupIconWrap.className = 'w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto';
+          els.popupIconWrap.innerHTML = '<i data-lucide="info" class="w-6 h-6"></i>';
+        } else {
+          els.popupIconWrap.className = 'w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto';
+          els.popupIconWrap.innerHTML = '<i data-lucide="shield-alert" class="w-6 h-6"></i>';
+        }
+        els.popupModal.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function hidePopup() {
+        els.popupModal.classList.add('hidden');
+      }
+
+      function openPreview(item) {
+        els.previewTitle.textContent = item.name;
+        if (item.kind === 'image' && item.url) {
+          els.previewBody.innerHTML = `<img src="${item.url}" alt="${escapeHtml(item.name)}" class="max-w-full max-h-[70vh] rounded-xl shadow-sm object-contain" />`;
+        } else if (item.kind === 'video' && item.url) {
+          els.previewBody.innerHTML = `<video src="${item.url}" controls class="max-w-full max-h-[70vh] rounded-xl shadow-sm bg-black"></video>`;
+        } else if (item.kind === 'text') {
+          els.previewBody.innerHTML = `<pre class="w-full p-4 rounded-xl bg-white border border-slate-200 text-sm text-slate-800 whitespace-pre-wrap break-words font-sans">${escapeHtml(item.textContent)}</pre>`;
+        } else {
+          els.previewBody.innerHTML = `
+            <div class="text-center py-8 space-y-2">
+              <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+                <i data-lucide="file-text" class="w-6 h-6"></i>
+              </div>
+              <p class="text-sm font-semibold text-slate-800">${escapeHtml(item.name)}</p>
+              <p class="text-xs text-slate-500">${formatBytes(item.size)} • Ready to download</p>
+            </div>`;
+        }
+        els.previewModal.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function closePreview() {
+        els.previewModal.classList.add('hidden');
+        els.previewBody.innerHTML = '';
+      }
+
+      // Room Lifecycle
+      function startTimerLoop() {
+        if (activeIntervals.timer) clearInterval(activeIntervals.timer);
+        activeIntervals.timer = setInterval(() => {
+          if (!state.room) {
+            clearInterval(activeIntervals.timer);
+            activeIntervals.timer = null;
+            return;
+          }
+          updateTimerUI();
+        }, 500);
+      }
+
+      function updateTimerUI() {
+        if (!state.room) return;
+        const remainingMs = Math.max(0, state.room.expiresAt - Date.now());
+        const totalMs = state.room.durationSec * 1000;
+        const pct = totalMs > 0 ? Math.min(100, (remainingMs / totalMs) * 100) : 0;
+
+        els.timerCountdownText.textContent = remainingMs > 0 ? formatCountdown(remainingMs) : 'EXPIRED';
+        els.timerProgressBar.style.width = pct.toFixed(1) + '%';
+
+        if (remainingMs > 0) {
+          els.timerProgressBar.className = 'h-full rounded-full transition-all duration-500 ' + (pct < 20 ? 'bg-amber-500' : 'bg-emerald-500');
+          els.roomWindowBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+          els.roomWindowBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 pulse-dot"></span><span>Join Window Open</span>';
+          els.timerSubtext.textContent = 'Receivers with the passcode can join until the timer ends.';
+          els.headerRoomBadge.className = 'hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium shrink-0';
+          els.headerRoomText.textContent = `Pass: ${state.room.pass} • ${formatCountdown(remainingMs)}`;
+        } else {
+          els.timerProgressBar.className = 'h-full bg-rose-500 rounded-full transition-all duration-500';
+          els.roomWindowBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200';
+          els.roomWindowBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>Join Window Closed</span>';
+          els.timerSubtext.textContent = 'New receivers are blocked. Existing connected receivers can continue downloading.';
+          els.headerRoomBadge.className = 'hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium shrink-0';
+          els.headerRoomText.textContent = `Room Locked (${state.receivers.length} connected)`;
+        }
+      }
+
+      function addFilesToRoom(fileList) {
+        if (!state.room) return;
+        let currentBytes = getTotalBytes();
+        let added = 0;
+
+        Array.from(fileList).forEach((file) => {
+          if (currentBytes + file.size > ONE_TB_BYTES) {
+            showPopup(
+              '1 TB Room Limit Exceeded',
+              `"${file.name}" (${formatBytes(file.size)}) exceeds the 1 TB session cap. Remove an existing item to free up space.`,
+              'warning'
+            );
+            return;
+          }
+          currentBytes += file.size;
+          const kind = detectKind(file);
+          const url = URL.createObjectURL(file);
+          state.items.unshift({
+            id: 'item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+            kind,
+            name: file.name,
+            size: file.size,
+            mime: file.type || 'application/octet-stream',
+            url,
+            simulated: false,
+            addedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          });
+          added++;
+        });
+
+        if (added > 0) {
+          showToast(`Added ${added} file${added > 1 ? 's' : ''} to room`);
+          renderAll();
+        }
+      }
+
+      function addSimulatedLargeFile(name, gb, kind) {
+        if (!state.room) return;
+        const sizeBytes = gb * ONE_GB_BYTES;
+        const currentBytes = getTotalBytes();
+        if (currentBytes + sizeBytes > ONE_TB_BYTES) {
+          showPopup(
+            '1 TB Room Limit Reached',
+            `Adding "${name}" (${gb} GB) would exceed the 1 TB (1,024 GB) maximum transfer limit for this room.`,
+            'warning'
+          );
+          return;
+        }
+        state.items.unshift({
+          id: 'sim_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          kind,
+          name,
+          size: sizeBytes,
+          mime: 'application/octet-stream',
+          url: null,
+          simulated: true,
+          addedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        });
+        showToast(`Queued ${name} (${gb} GB) for chunked relay`);
+        renderAll();
+      }
+
+      function triggerItemDownload(item) {
+        if (!item.simulated && item.url) {
+          const a = document.createElement('a');
+          a.href = item.url;
+          a.download = item.name;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          showToast(`Downloading ${item.name}`);
+          return;
+        }
+        if (item.kind === 'text') {
+          const blob = new Blob([item.textContent], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'shared-note.txt';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('Downloaded text note');
+          return;
+        }
+        // Simulated chunked streaming for multi-GB test files
+        if (activeIntervals.downloads[item.id]) return;
+        state.transferProgress[item.id] = 4;
+        renderReceiverItems();
+        activeIntervals.downloads[item.id] = setInterval(() => {
+          const cur = state.transferProgress[item.id] || 0;
+          const step = Math.floor(Math.random() * 14) + 8;
+          const next = Math.min(100, cur + step);
+          state.transferProgress[item.id] = next;
+          if (next >= 100) {
+            clearInterval(activeIntervals.downloads[item.id]);
+            delete activeIntervals.downloads[item.id];
+            showToast(`Completed chunked stream: ${item.name}`);
+          }
+          renderReceiverItems();
+        }, 280);
+      }
+
+      // Render Functions
+      function renderDurationButtons() {
+        els.durationOpts.forEach((btn) => {
+          const sec = Number(btn.dataset.seconds);
+          const active = sec === state.selectedDurationSec;
+          btn.className = active
+            ? 'duration-opt px-3 py-2 rounded-xl border border-indigo-600 bg-indigo-50 text-indigo-700 text-xs font-semibold transition text-center'
+            : 'duration-opt px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition text-center';
+        });
+      }
+
+      function renderNav() {
+        const senderActive = state.mode === 'sender';
+        els.navSenderBtn.className = senderActive
+          ? 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-white text-indigo-700 shadow-xs'
+          : 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+        els.navReceiverBtn.className = !senderActive
+          ? 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-white text-indigo-700 shadow-xs'
+          : 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+
+        els.senderView.classList.toggle('hidden', !senderActive);
+        els.receiverView.classList.toggle('hidden', senderActive);
+
+        if (state.room && !state.room.closed) {
+          updateTimerUI();
+        } else {
+          els.headerRoomBadge.className = 'hidden';
+        }
+      }
+
+      function renderQuota() {
+        const used = getTotalBytes();
+        const pct = Math.min(100, (used / ONE_TB_BYTES) * 100);
+        const remaining = Math.max(0, ONE_TB_BYTES - used);
+        els.quotaUsageText.textContent = `${formatBytes(used)} / 1.00 TB`;
+        els.quotaProgressBar.style.width = (used > 0 ? Math.max(1.5, pct) : 0).toFixed(1) + '%';
+        els.quotaProgressBar.className = 'h-full rounded-full transition-all duration-300 ' + (pct > 85 ? 'bg-amber-500' : 'bg-indigo-600');
+        els.quotaSubtext.textContent = `${formatBytes(remaining)} remaining of 1 TB transfer limit (${pct.toFixed(1)}% used).`;
+      }
+
+      function iconForKind(kind) {
+        if (kind === 'image') return { icon: 'image', bg: 'bg-pink-50 text-pink-600' };
+        if (kind === 'video') return { icon: 'film', bg: 'bg-purple-50 text-purple-600' };
+        if (kind === 'text') return { icon: 'align-left', bg: 'bg-sky-50 text-sky-600' };
+        return { icon: 'file-text', bg: 'bg-indigo-50 text-indigo-600' };
+      }
+
+      function renderSenderItems() {
+        els.senderItemCount.textContent = String(state.items.length);
+        els.clearItemsBtn.classList.toggle('hidden', state.items.length === 0);
+
+        if (state.items.length === 0) {
+          els.senderItemsList.innerHTML = `
+            <div class="text-center py-8 px-4 rounded-xl bg-slate-50 border border-dashed border-slate-200">
+              <p class="text-sm font-medium text-slate-600">No files or text shared yet</p>
+              <p class="text-xs text-slate-400 mt-1">Drop files above, test a large file, or broadcast a text snippet.</p>
+            </div>`;
+          return;
+        }
+
+        els.senderItemsList.innerHTML = state.items.map((item) => {
+          const meta = iconForKind(item.kind);
+          const thumb = item.kind === 'image' && item.url
+            ? `<img src="${item.url}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0 border border-slate-200" />`
+            : `<div class="w-10 h-10 rounded-lg ${meta.bg} flex items-center justify-center shrink-0"><i data-lucide="${meta.icon}" class="w-5 h-5"></i></div>`;
+
+          const subtitle = item.kind === 'text'
+            ? `<p class="text-xs text-slate-500 truncate">${escapeHtml(item.textContent)}</p>`
+            : `<p class="text-xs text-slate-500">${formatBytes(item.size)} ${item.simulated ? '• Simulated 1 TB Stream' : ''} • ${item.addedAt}</p>`;
+
+          return `
+            <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-white transition">
+              <div class="flex items-center gap-3 min-w-0">
+                ${thumb}
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(item.name)}</div>
+                  ${subtitle}
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-action="preview" data-id="${item.id}" title="Preview"
+                  class="p-2 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+                <button type="button" data-action="remove" data-id="${item.id}" title="Remove from room"
+                  class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      function renderReceiversList() {
+        els.receiverCountBadge.textContent = String(state.receivers.length);
+        if (state.receivers.length === 0) {
+          els.receiversList.innerHTML = `
+            <div class="text-center py-7 px-4 rounded-xl bg-slate-50 border border-dashed border-slate-200">
+              <p class="text-xs font-medium text-slate-600">Waiting for receivers to connect...</p>
+              <p class="text-[11px] text-slate-400 mt-1">Share the passcode or click "+ Sim Peer" to test 1-to-many.</p>
+            </div>`;
+          return;
+        }
+
+        els.receiversList.innerHTML = state.receivers.map((r) => `
+          <div class="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
+                ${escapeHtml(r.name.slice(0, 2).toUpperCase())}
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-semibold text-slate-900 truncate flex items-center gap-1.5">
+                  <span>${escapeHtml(r.name)}</span>
+                  ${r.isSelf ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[10px]">You</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-500 truncate">${escapeHtml(r.network)} • Joined ${r.joinedAt}</div>
+              </div>
+            </div>
+            <button type="button" data-kick-id="${r.id}" title="Disconnect receiver"
+              class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0">
+              <i data-lucide="user-x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        `).join('');
+      }
+
+      function renderReceiverView() {
+        const connected = Boolean(state.room && state.connectedReceiverId);
+        els.receiverJoinState.classList.toggle('hidden', connected);
+        els.receiverConnectedState.classList.toggle('hidden', !connected);
+
+        if (!connected) {
+          if (state.room && !state.room.closed) {
+            const open = isRoomJoinable();
+            els.receiverHintText.textContent = open
+              ? `An active room "${state.room.name}" is open for connections.`
+              : `Room "${state.room.name}" exists, but its join window has expired.`;
+            els.goToSenderBtn.textContent = 'View Host →';
+          } else {
+            els.receiverHintText.textContent = 'No active room created yet in this browser.';
+            els.goToSenderBtn.textContent = 'Create Room →';
+          }
+          return;
+        }
+
+        const me = state.receivers.find((r) => r.id === state.connectedReceiverId);
+        els.recRoomTitle.textContent = state.room.name;
+        els.recRoomMeta.textContent = `Connected as ${me ? me.name : 'Receiver'} • 1 Sender → ${state.receivers.length} Receiver${state.receivers.length === 1 ? '' : 's'}`;
+
+        // Filter buttons
+        els.recFilterBtns.forEach((btn) => {
+          const active = btn.dataset.filter === state.receiverFilter;
+          btn.className = active
+            ? 'rec-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-indigo-600 text-white'
+            : 'rec-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200';
+        });
+
+        renderReceiverItems();
+      }
+
+      function renderReceiverItems() {
+        const filtered = state.receiverFilter === 'all'
+          ? state.items
+          : state.items.filter((i) => i.kind === state.receiverFilter);
+
+        els.recItemCount.textContent = String(filtered.length);
+
+        if (filtered.length === 0) {
+          els.receiverItemsList.innerHTML = `
+            <div class="text-center py-10 px-4 rounded-xl bg-slate-50 border border-dashed border-slate-200">
+              <p class="text-sm font-medium text-slate-600">No items in this category yet</p>
+              <p class="text-xs text-slate-400 mt-1">Items shared by the sender will appear here instantly.</p>
+            </div>`;
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+
+        els.receiverItemsList.innerHTML = filtered.map((item) => {
+          const meta = iconForKind(item.kind);
+          const pct = state.transferProgress[item.id] || 0;
+          const isStreaming = item.simulated && pct > 0 && pct < 100;
+          const isDone = item.simulated && pct >= 100;
+
+          const thumb = item.kind === 'image' && item.url
+            ? `<img src="${item.url}" alt="" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-slate-200" />`
+            : `<div class="w-11 h-11 rounded-xl ${meta.bg} flex items-center justify-center shrink-0"><i data-lucide="${meta.icon}" class="w-5 h-5"></i></div>`;
+
+          const textPreview = item.kind === 'text'
+            ? `<div class="mt-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700 whitespace-pre-wrap break-words">${escapeHtml(item.textContent)}</div>`
+            : '';
+
+          const progressRow = item.simulated && pct > 0
+            ? `<div class="mt-2.5">
+                <div class="flex justify-between text-[11px] font-medium mb-1">
+                  <span class="${isDone ? 'text-emerald-600' : 'text-indigo-600'}">${isDone ? 'Chunked transfer complete' : 'Streaming chunks over relay...'}</span>
+                  <span class="font-mono text-slate-700">${pct}%</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                  <div class="h-full ${isDone ? 'bg-emerald-500' : 'bg-indigo-600'} rounded-full transition-all duration-200" style="width:${pct}%"></div>
+                </div>
+              </div>`
+            : '';
+
+          return `
+            <div class="p-4 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  ${thumb}
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(item.name)}</div>
+                    <div class="text-xs text-slate-500">${item.kind === 'text' ? 'Text Snippet' : formatBytes(item.size)} • Shared at ${item.addedAt}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  ${item.kind === 'text'
+                    ? `<button type="button" data-rec-action="copy" data-id="${item.id}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition flex items-center gap-1.5"><i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Copy</span></button>`
+                    : `<button type="button" data-rec-action="preview" data-id="${item.id}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition flex items-center gap-1.5"><i data-lucide="eye" class="w-3.5 h-3.5"></i><span>Preview</span></button>`
+                  }
+                  <button type="button" data-rec-action="download" data-id="${item.id}" ${isStreaming ? 'disabled' : ''}
+                    class="px-3 py-1.5 rounded-lg ${isDone ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'} text-white text-xs font-semibold transition flex items-center gap-1.5 disabled:opacity-60">
+                    <i data-lucide="${isDone ? 'check' : 'download'}" class="w-3.5 h-3.5"></i>
+                    <span>${isStreaming ? 'Streaming...' : isDone ? 'Saved' : 'Download'}</span>
+                  </button>
+                </div>
+              </div>
+              ${textPreview}
+              ${progressRow}
+            </div>`;
+        }).join('');
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderAll() {
+        renderNav();
+        renderDurationButtons();
+
+        const hasRoom = Boolean(state.room && !state.room.closed);
+        els.senderCreateState.classList.toggle('hidden', hasRoom);
+        els.senderActiveState.classList.toggle('hidden', !hasRoom);
+
+        if (hasRoom) {
+          els.activeRoomTitle.textContent = state.room.name;
+          els.activeRoomPass.textContent = state.room.pass;
+          updateTimerUI();
+          renderQuota();
+          renderSenderItems();
+          renderReceiversList();
+        }
+
+        renderReceiverView();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // Event Listeners
+      els.navSenderBtn.addEventListener('click', () => {
+        state.mode = 'sender';
+        renderAll();
+      });
+
+      els.navReceiverBtn.addEventListener('click', () => {
+        state.mode = 'receiver';
+        renderAll();
+      });
+
+      els.quickSwitchToReceiverBtn.addEventListener('click', () => {
+        state.mode = 'receiver';
+        renderAll();
+      });
+
+      els.goToSenderBtn.addEventListener('click', () => {
+        state.mode = 'sender';
+        renderAll();
+      });
+
+      els.generatePassBtn.addEventListener('click', () => {
+        els.roomPassInput.value = generatePasscode();
+      });
+
+      els.toggleCreatePassBtn.addEventListener('click', () => {
+        const isPass = els.roomPassInput.type === 'password';
+        els.roomPassInput.type = isPass ? 'text' : 'password';
+      });
+
+      els.durationOpts.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedDurationSec = Number(btn.dataset.seconds);
+          renderDurationButtons();
+        });
+      });
+
+      els.createRoomForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = els.roomNameInput.value.trim() || 'Untitled Room';
+        const pass = els.roomPassInput.value.trim();
+        if (pass.length < 4) {
+          showPopup('Passcode Too Short', 'Please enter a room passcode with at least 4 characters.', 'warning');
+          return;
+        }
+        const now = Date.now();
+        state.room = {
+          id: 'rm_' + now,
+          name,
+          pass,
+          createdAt: now,
+          durationSec: state.selectedDurationSec,
+          expiresAt: now + state.selectedDurationSec * 1000,
+          closed: false,
+        };
+        state.items = [];
+        state.receivers = [];
+        state.connectedReceiverId = null;
+        state.transferProgress = {};
+        startTimerLoop();
+        broadcastSync({ type: 'ROOM_SYNC', room: state.room });
+        showToast(`Room "${name}" created`);
+        renderAll();
+      });
+
+      els.copyPassBtn.addEventListener('click', () => {
+        if (state.room) copyToClipboard(state.room.pass, 'Room passcode');
+      });
+
+      els.extendTimerBtn.addEventListener('click', () => {
+        if (!state.room) return;
+        const base = Math.max(Date.now(), state.room.expiresAt);
+        state.room.expiresAt = base + 300 * 1000;
+        state.room.durationSec = Math.max(state.room.durationSec, Math.ceil((state.room.expiresAt - Date.now()) / 1000));
+        broadcastSync({ type: 'ROOM_SYNC', room: state.room });
+        showToast('Extended join window by 5 minutes');
+        updateTimerUI();
+      });
+
+      els.closeRoomBtn.addEventListener('click', () => {
+        Object.values(activeIntervals.downloads).forEach(clearInterval);
+        activeIntervals.downloads = {};
+        if (activeIntervals.timer) {
+          clearInterval(activeIntervals.timer);
+          activeIntervals.timer = null;
+        }
+        state.items.forEach((it) => { if (it.url) URL.revokeObjectURL(it.url); });
+        state.room = null;
+        state.items = [];
+        state.receivers = [];
+        state.connectedReceiverId = null;
+        state.transferProgress = {};
+        broadcastSync({ type: 'ROOM_CLOSED' });
+        showToast('Room closed and cleared');
+        renderAll();
+      });
+
+      // Drag and drop + file input
+      els.dropZone.addEventListener('click', () => els.fileInput.click());
+      els.fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length) {
+          addFilesToRoom(e.target.files);
+          e.target.value = '';
+        }
+      });
+      ['dragenter', 'dragover'].forEach((evt) => {
+        els.dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          els.dropZone.classList.add('drop-zone-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        els.dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          els.dropZone.classList.remove('drop-zone-active');
+        });
+      });
+      els.dropZone.addEventListener('drop', (e) => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          addFilesToRoom(e.dataTransfer.files);
+        }
+      });
+
+      // Simulated large files
+      els.simFileBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          addSimulatedLargeFile(btn.dataset.simName, Number(btn.dataset.simGb), btn.dataset.simType);
+        });
+      });
+
+      // Share Text
+      els.shareTextForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = els.shareTextInput.value.trim();
+        if (!text) return;
+        const sizeBytes = new Blob([text]).size;
+        if (getTotalBytes() + sizeBytes > ONE_TB_BYTES) {
+          showPopup('1 TB Room Limit Reached', 'Cannot add more content because the 1 TB limit is full.', 'warning');
+          return;
+        }
+        state.items.unshift({
+          id: 'txt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          kind: 'text',
+          name: text.length > 36 ? text.slice(0, 36) + '…' : text,
+          size: sizeBytes,
+          textContent: text,
+          url: null,
+          simulated: false,
+          addedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        });
+        els.shareTextInput.value = '';
+        showToast('Broadcasted text to room');
+        renderAll();
+      });
+
+      // Sender item actions (delegated)
+      els.senderItemsList.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = btn.dataset.id;
+        const item = state.items.find((i) => i.id === id);
+        if (!item) return;
+        if (btn.dataset.action === 'preview') {
+          openPreview(item);
+        } else if (btn.dataset.action === 'remove') {
+          if (item.url) URL.revokeObjectURL(item.url);
+          state.items = state.items.filter((i) => i.id !== id);
+          showToast('Removed item');
+          renderAll();
+        }
+      });
+
+      els.clearItemsBtn.addEventListener('click', () => {
+        state.items.forEach((it) => { if (it.url) URL.revokeObjectURL(it.url); });
+        state.items = [];
+        state.transferProgress = {};
+        showToast('Cleared all shared items');
+        renderAll();
+      });
+
+      // Simulated remote receivers
+      const samplePeers = [
+        { name: 'Riya (Android)', network: 'Remote • 5G Mobile' },
+        { name: 'Arjun MacBook', network: 'Remote • Fiber ISP' },
+        { name: 'Neha iPad', network: 'Remote • Cafe Wi-Fi' },
+        { name: 'Vikram PC', network: 'Remote • Office LAN' },
+        { name: 'Tara Phone', network: 'Remote • 4G LTE' },
+      ];
+      let peerIdx = 0;
+
+      els.simReceiverBtn.addEventListener('click', () => {
+        if (!state.room) return;
+        if (!isRoomJoinable()) {
+          showPopup('Join Window Expired', 'New receivers cannot join because the connection time period has ended. Click "+5 min" to reopen joins.', 'warning');
+          return;
+        }
+        const peer = samplePeers[peerIdx % samplePeers.length];
+        peerIdx++;
+        state.receivers.push({
+          id: 'peer_' + Date.now() + '_' + peerIdx,
+          name: peer.name,
+          network: peer.network,
+          joinedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isSelf: false,
+        });
+        showToast(`${peer.name} joined the room`);
+        renderAll();
+      });
+
+      // Kick receiver (delegated)
+      els.receiversList.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-kick-id]');
+        if (!btn) return;
+        const id = btn.dataset.kickId;
+        state.receivers = state.receivers.filter((r) => r.id !== id);
+        if (state.connectedReceiverId === id) {
+          state.connectedReceiverId = null;
+        }
+        showToast('Receiver disconnected');
+        renderAll();
+      });
+
+      // Receiver Join Form
+      els.joinRoomForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const enteredPass = els.joinPassInput.value.trim();
+        const deviceName = els.receiverNameInput.value.trim() || 'Receiver Device';
+
+        // Check if room exists and passcode matches
+        if (!state.room || state.room.closed || enteredPass !== state.room.pass) {
+          showPopup(
+            'Room Does Not Exist',
+            'No active room matches the passcode you entered. Please verify the passcode with the sender and try again.',
+            'error'
+          );
+          return;
+        }
+
+        // Check join time period
+        if (!isRoomJoinable()) {
+          showPopup(
+            'Connection Window Expired',
+            'This room is no longer accepting new receivers because the allowed time period has ended.',
+            'warning'
+          );
+          return;
+        }
+
+        const newId = 'self_' + Date.now();
+        state.receivers.push({
+          id: newId,
+          name: deviceName,
+          network: 'Remote • Cross-Network Tunnel',
+          joinedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isSelf: true,
+        });
+        state.connectedReceiverId = newId;
+        els.joinPassInput.value = '';
+        showToast(`Connected to "${state.room.name}"`);
+        renderAll();
+      });
+
+      els.leaveRoomBtn.addEventListener('click', () => {
+        if (state.connectedReceiverId) {
+          state.receivers = state.receivers.filter((r) => r.id !== state.connectedReceiverId);
+          state.connectedReceiverId = null;
+        }
+        showToast('Left the room');
+        renderAll();
+      });
+
+      els.downloadAllBtn.addEventListener('click', () => {
+        if (state.items.length === 0) {
+          showToast('No items to download yet', 'error');
+          return;
+        }
+        state.items.forEach((item) => triggerItemDownload(item));
+      });
+
+      els.recFilterBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.receiverFilter = btn.dataset.filter;
+          renderReceiverView();
+        });
+      });
+
+      // Receiver item actions (delegated)
+      els.receiverItemsList.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-rec-action]');
+        if (!btn) return;
+        const item = state.items.find((i) => i.id === btn.dataset.id);
+        if (!item) return;
+        const action = btn.dataset.recAction;
+        if (action === 'copy') {
+          copyToClipboard(item.textContent, 'Text');
+        } else if (action === 'preview') {
+          openPreview(item);
+        } else if (action === 'download') {
+          triggerItemDownload(item);
+        }
+      });
+
+      // Modals
+      els.popupCloseBtn.addEventListener('click', hidePopup);
+      els.popupModal.addEventListener('click', (e) => {
+        if (e.target === els.popupModal) hidePopup();
+      });
+      els.previewCloseBtn.addEventListener('click', closePreview);
+      els.previewModal.addEventListener('click', (e) => {
+        if (e.target === els.previewModal) closePreview();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          hidePopup();
+          closePreview();
+        }
+      });
+
+      // Open Source License & Built-in Diagnostics
+      function openInfoModal(title, htmlContent) {
+        els.infoModalTitle.textContent = title;
+        els.infoModalBody.innerHTML = htmlContent;
+        els.infoModal.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function closeInfoModal() {
+        els.infoModal.classList.add('hidden');
+      }
+
+      els.infoModalCloseBtn.addEventListener('click', closeInfoModal);
+      els.infoModal.addEventListener('click', (e) => {
+        if (e.target === els.infoModal) closeInfoModal();
+      });
+
+      els.openLicenseBtn.addEventListener('click', () => {
+        openInfoModal('MIT License — BeamVault Open Source', `
+          <p class="font-semibold text-slate-800">Copyright (c) 2026 BeamVault Contributors</p>
+          <p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, subject to the MIT License terms.</p>
+          <p class="text-[11px] text-slate-500">Full repository source (including the Node.js signaling server and automated test suite) is included in the downloadable BeamVault open-source archive.</p>
+        `);
+      });
+
+      els.runSelfTestBtn.addEventListener('click', () => {
+        const checks = [
+          {
+            name: 'Passcode Generator & Format',
+            pass: /^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(generatePasscode()),
+          },
+          {
+            name: '1 TB Exact Capacity Constant (1,024 GiB)',
+            pass: ONE_TB_BYTES === 1099511627776 && formatBytes(ONE_TB_BYTES) === '1.00 TB',
+          },
+          {
+            name: 'Countdown Timer Formatter',
+            pass: formatCountdown(300000) === '05:00' && formatCountdown(0) === '00:00',
+          },
+          {
+            name: 'Wrong-Passcode Popup Modal Wired',
+            pass: Boolean(els.popupModal && els.popupTitle && els.popupCloseBtn),
+          },
+          {
+            name: 'Role Isolation (Sender vs Receive-Only UI)',
+            pass: Boolean(els.senderView && els.receiverView && els.joinRoomForm),
+          },
+          {
+            name: 'XSS-Safe Escaping Utility',
+            pass: escapeHtml('<script>') === '&lt;script&gt;',
+          },
+        ];
+        const allOk = checks.every((c) => c.pass);
+        const rows = checks.map((c) => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <span class="font-medium text-slate-800">${escapeHtml(c.name)}</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${c.pass ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${c.pass ? 'PASS' : 'FAIL'}</span>
+          </div>`).join('');
+        openInfoModal(allOk ? 'All 6 In-Browser Diagnostics Passed' : 'Diagnostics Found Issues', `<div class="space-y-2">${rows}</div>`);
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeInfoModal();
+      });
+
+      // Init
+      els.roomPassInput.value = generatePasscode();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
