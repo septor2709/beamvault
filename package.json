@@ -1,0 +1,22 @@
+{
+  "name": "beamvault",
+  "version": "1.0.0",
+  "description": "Open-source cross-network 1-to-many room file sharing web app supporting up to 1 TB sessions, timed join windows, and passcode validation.",
+  "license": "MIT",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test tests/test_suite.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "file-sharing",
+    "webrtc",
+    "p2p",
+    "open-source",
+    "room-transfer",
+    "cross-network"
+  ]
+}
