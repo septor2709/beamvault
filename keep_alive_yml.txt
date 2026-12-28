@@ -1,0 +1,13 @@
+name: Keep BeamVault Awake
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping BeamVault health endpoint
+        run: curl -fsS --max-time 60 https://beamvault.onrender.com/api/health
